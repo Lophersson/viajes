@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cracovia con Karina</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;800&family=Alegreya+Sans:wght@400;500&display=swap">
+<style>
+:root{--noche:#132130;--vistula:#21384c;--piedra:#ece5d8;--ladrillo:#a9442f;--oro:#dcab4a}
+*{box-sizing:border-box;margin:0}
+body{background:var(--noche);color:var(--piedra);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif}
+header{padding:clamp(32px,7vw,80px) clamp(16px,4vw,48px) 28px;border-bottom:6px solid var(--ladrillo)}
+h1{font:800 clamp(2.4rem,8vw,5.5rem)/1 "Alegreya",Georgia,serif}
+header p{margin-top:10px;color:var(--oro);font-size:1.15rem}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,44vw),1fr));gap:14px;padding:clamp(14px,4vw,48px)}
+.item{border:0;padding:0;background:var(--vistula);aspect-ratio:1;overflow:hidden;cursor:zoom-in;position:relative;color:inherit;font:inherit}
+.item img,.item video{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s,filter .25s}
+.item:hover img,.item:hover video{filter:brightness(1.12)}
+.item span{position:absolute;left:0;bottom:0;background:var(--noche);padding:2px 10px;font-size:.9rem}
+.item.video{cursor:pointer}
+.item.video::after{content:"▶";position:absolute;inset:0;margin:auto;width:54px;height:54px;border-radius:50%;background:var(--ladrillo);display:grid;place-items:center}
+button:focus-visible{outline:3px solid var(--oro);outline-offset:2px}
+dialog{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;padding:0;background:#09121b;color:var(--piedra)}
+dialog[open]{display:flex;flex-direction:column}
+#escena{flex:1;min-height:0;position:relative;overflow:hidden}
+#escena>*{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);transition:transform .25s}
+.barra{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;padding:12px}
+.barra button,.barra a{background:var(--vistula);color:var(--piedra);border:0;border-radius:4px;padding:10px 16px;font:500 1rem "Alegreya Sans",sans-serif;text-decoration:none;cursor:pointer}
+.barra button:hover,.barra a:hover{background:var(--ladrillo)}
+#info{width:100%;text-align:center;color:var(--oro)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cracovia con Karina</h1>
+  <p id="resumen">Nuestro viaje, diciembre de 2026</p>
+</header>
+<main id="galeria"></main>
+
+<dialog id="visor" aria-label="Visor">
+  <div id="escena"></div>
+  <div class="barra">
+    <div id="info"></div>
+    <button id="ant">‹ Anterior</button>
+    <button id="izq">⟲ Girar izquierda</button>
+    <button id="der">⟳ Girar derecha</button>
+    <a id="original" target="_blank" rel="noopener">Abrir original</a>
+    <button id="sig">Siguiente ›</button>
+    <button id="cerrar">✕ Cerrar</button>
+  </div>
+</dialog>
+
+<script>
+// En GitHub Pages usa rutas relativas; en cualquier otro sitio, los archivos del repositorio
+const BASE = location.hostname.endsWith('github.io') ? '' : 'https://raw.githubusercontent.com/Lophersson/viajes/main/';
+
+// Lista de respaldo. Puedes añadir aquí fotos (.jpg) o vídeos (.mp4)
+let archivos = ['042957','061321','061323','061329','061342','061648','061705','061727','073149','074042','074054']
+  .map(h => `20261214_${h}.jpg`);
+
+// Giros fijos para todos los visitantes, p. ej. {'20261214_061321.jpg': 90}
+const GIROS_FIJOS = {};
+
+const $ = id => document.getElementById(id);
+const esVideo = n => /\.(mp4|webm|mov)$/i.test(n);
+let giros = {}, actual = 0;
+try { giros = JSON.parse(localStorage.getItem('giros-cracovia')) || {}; } catch {}
+const giro = n => giros[n] ?? GIROS_FIJOS[n] ?? 0;
+
+function fecha(n){
+  const m = n.match(/(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)/);
+  if (!m) return n;
+  const meses = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  return `${+m[3]} ${meses[m[2]-1]}, ${m[4]}:${m[5]}`;
+}
+
+function medio(n, grande){
+  const v = esVideo(n), el = document.createElement(v ? 'video' : 'img');
+  el.src = BASE + encodeURIComponent(n);
+  if (v) { el.controls = grande; el.playsInline = true; el.preload = 'metadata'; }
+  else { el.alt = 'Foto del ' + fecha(n); el.loading = grande ? 'eager' : 'lazy'; }
+  return el;
+}
+
+function galeria(){
+  $('galeria').replaceChildren(...archivos.map((n, i) => {
+    const b = document.createElement('button');
+    b.className = 'item' + (esVideo(n) ? ' video' : '');
+    const el = medio(n), t = document.createElement('span');
+    el.style.transform = `rotate(${giro(n)}deg)`;
+    t.textContent = fecha(n);
+    b.append(el, t);
+    b.onclick = () => { $('visor').showModal(); mostrar(i); };
+    return b;
+  }));
+  $('resumen').textContent = `Nuestro viaje, diciembre de 2026: ${archivos.length} recuerdos`;
+}
+
+// Al girar 90º o 270º se intercambian el ancho y el alto disponibles
+function ajustar(){
+  const el = $('escena').firstChild;
+  if (!el) return;
+  const g = giro(archivos[actual]), {clientWidth:w, clientHeight:h} = $('escena');
+  const tumbado = Math.abs(g / 90) % 2 === 1;
+  el.style.maxWidth = (tumbado ? h : w) + 'px';
+  el.style.maxHeight = (tumbado ? w : h) + 'px';
+  el.style.transform = `translate(-50%,-50%) rotate(${g}deg)`;
+}
+
+function mostrar(i){
+  actual = (i + archivos.length) % archivos.length;
+  const n = archivos[actual];
+  $('escena').replaceChildren(medio(n, true));
+  $('info').textContent = `${fecha(n)} (${actual + 1} de ${archivos.length})`;
+  $('original').href = BASE + encodeURIComponent(n);
+  ajustar();
+}
+
+function girar(g){
+  const n = archivos[actual];
+  giros[n] = giro(n) + g;
+  try { localStorage.setItem('giros-cracovia', JSON.stringify(giros)); } catch {}
+  ajustar();
+  $('galeria').children[actual].firstChild.style.transform = `rotate(${giros[n]}deg)`;
+}
+
+$('ant').onclick = () => mostrar(actual - 1);
+$('sig').onclick = () => mostrar(actual + 1);
+$('izq').onclick = () => girar(-90);
+$('der').onclick = () => girar(90);
+$('cerrar').onclick = () => $('visor').close();
+$('visor').onclose = () => $('escena').replaceChildren();
+addEventListener('resize', ajustar);
+addEventListener('keydown', e => {
+  if (!$('visor').open) return;
+  if (e.key === 'ArrowLeft') mostrar(actual - 1);
+  if (e.key === 'ArrowRight') mostrar(actual + 1);
+  if (e.key.toLowerCase() === 'r') girar(90);
+});
+let x0 = null;
+$('escena').addEventListener('touchstart', e => x0 = e.touches.length === 1 && e.target.tagName !== 'VIDEO' ? e.touches[0].clientX : null);
+$('escena').addEventListener('touchend', e => {
+  if (x0 === null) return;
+  const d = e.changedTouches[0].clientX - x0;
+  if (Math.abs(d) > 60) mostrar(actual + (d < 0 ? 1 : -1));
+});
+
+galeria();
+
+// Si GitHub responde, carga todo lo que haya en el repositorio (incluidos vídeos nuevos)
+fetch('https://api.github.com/repos/Lophersson/viajes/contents/')
+  .then(r => r.ok ? r.json() : Promise.reject())
+  .then(lista => {
+    const nombres = lista.map(f => f.name).filter(n => /\.(jpe?g|png|gif|webp|mp4|webm|mov)$/i.test(n)).sort();
+    if (nombres.length && !$('visor').open) { archivos = nombres; galeria(); }
+  })
+  .catch(() => {});
+</script>
+</body>
+</html>
